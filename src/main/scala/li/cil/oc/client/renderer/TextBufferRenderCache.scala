@@ -11,7 +11,6 @@ import cpw.mods.fml.common.gameevent.TickEvent.ClientTickEvent
 import li.cil.oc.Settings
 import li.cil.oc.client.renderer.font.TextBufferRenderData
 import li.cil.oc.util.RenderState
-import net.minecraft.client.renderer.GLAllocation
 import net.minecraft.tileentity.TileEntity
 
 object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEntity, Int] {
@@ -47,19 +46,12 @@ object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEnti
     compileOrDraw(cache.get(currentBuffer, this))
   }
 
-  private def compileOrDraw(list: Int) = {
+  private def compileOrDraw(@annotation.unused list: Int) = {
     // OpenGL Core Profile (used by Angelica and similar modern-GL compatibility
-    // layers) removed display lists in GL 3.1.  When display lists are not
-    // supported, glNewList/glEndList are no-ops and glCallList does nothing,
-    // meaning text would only appear on the first (dirty) frame and disappear
-    // on every subsequent frame.
-    //
-    // To fix this we always call renderer.drawBuffer() directly every frame.
-    // The dirty flag is kept only to gate the (potentially expensive)
-    // generateChars() call that populates the font atlas with any new glyphs.
-    // The display-list ID allocated in call() is preserved purely so the
-    // cache-eviction path in onRemoval() can free it via deleteDisplayLists()
-    // without changes to that infrastructure.
+    // layers) removed display lists in GL 3.1.  We always call
+    // renderer.drawBuffer() directly every frame instead.
+    // The dirty flag gates the (potentially expensive) generateChars() call
+    // that populates the font atlas with any new glyphs.
     if (currentBuffer.dirty) {
       RenderState.checkError(getClass.getName + ".compileOrDraw: entering (aka: wasntme)")
 
@@ -84,20 +76,15 @@ object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEnti
   def call = {
     RenderState.checkError(getClass.getName + ".call: entering (aka: wasntme)")
 
-    val list = GLAllocation.generateDisplayLists(1)
     currentBuffer.dirty = true // Force compilation.
 
     RenderState.checkError(getClass.getName + ".call: leaving")
 
-    list
+    0 // Dummy token; display lists are not used.
   }
 
   def onRemoval(e: RemovalNotification[TileEntity, Int]) {
-    RenderState.checkError(getClass.getName + ".onRemoval: entering (aka: wasntme)")
-
-    GLAllocation.deleteDisplayLists(e.getValue)
-
-    RenderState.checkError(getClass.getName + ".onRemoval: leaving")
+    // Nothing to free; display lists are no longer allocated.
   }
 
   // ----------------------------------------------------------------------- //
