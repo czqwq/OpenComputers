@@ -46,6 +46,11 @@ class DynamicFontRenderer extends TextureFontRenderer with IResourceManagerReloa
     }
     textures.clear()
     charMap.clear()
+    // Create (or re-create) the 1x1 white texture used by drawBuffer for the
+    // background color pass.  Must be called here, outside any display-list
+    // recording context, so that the GL texture ID is stable when it is later
+    // baked into compiled display lists.
+    initWhiteTexture()
     textures += new DynamicFontRenderer.CharTexture(this)
     activeTexture = textures.head
     generateChars(basicChars.toCharArray)
