@@ -13,7 +13,6 @@ import li.cil.oc.client.renderer.font.TextBufferRenderData
 import li.cil.oc.util.RenderState
 import net.minecraft.client.renderer.GLAllocation
 import net.minecraft.tileentity.TileEntity
-import org.lwjgl.opengl.GL11
 
 object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEntity, Int] {
   val renderer =
@@ -38,10 +37,8 @@ object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEnti
   def render(buffer: TextBufferRenderData) {
     currentBuffer = buffer
     // When the renderer is reinitialized (e.g. after a resource reload) its
-    // generation counter increments.  Compiled display lists bake
-    // glBindTexture calls with the old (now deleted) GL texture IDs into them,
-    // so we must throw away the entire cache and force recompilation with the
-    // fresh texture IDs.
+    // generation counter increments.  Invalidate all cache entries so that
+    // generateChars is re-run with the fresh font atlas state.
     val currentGeneration = renderer.generation
     if (currentGeneration != lastRendererGeneration) {
       lastRendererGeneration = currentGeneration
@@ -51,6 +48,18 @@ object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEnti
   }
 
   private def compileOrDraw(list: Int) = {
+    // OpenGL Core Profile (used by Angelica and similar modern-GL compatibility
+    // layers) removed display lists in GL 3.1.  When display lists are not
+    // supported, glNewList/glEndList are no-ops and glCallList does nothing,
+    // meaning text would only appear on the first (dirty) frame and disappear
+    // on every subsequent frame.
+    //
+    // To fix this we always call renderer.drawBuffer() directly every frame.
+    // The dirty flag is kept only to gate the (potentially expensive)
+    // generateChars() call that populates the font atlas with any new glyphs.
+    // The display-list ID allocated in call() is preserved purely so the
+    // cache-eviction path in onRemoval() can free it via deleteDisplayLists()
+    // without changes to that infrastructure.
     if (currentBuffer.dirty) {
       RenderState.checkError(getClass.getName + ".compileOrDraw: entering (aka: wasntme)")
 
@@ -58,34 +67,14 @@ object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEnti
         renderer.generateChars(line)
       }
 
-      val doCompile = !RenderState.compilingDisplayList
-      if (doCompile) {
-        currentBuffer.dirty = false
-        GL11.glNewList(list, GL11.GL_COMPILE_AND_EXECUTE)
-
-        RenderState.checkError(getClass.getName + ".compileOrDraw: glNewList")
-      }
-
-      renderer.drawBuffer(currentBuffer.data, currentBuffer.viewport._1, currentBuffer.viewport._2)
-
-      RenderState.checkError(getClass.getName + ".compileOrDraw: drawString")
-
-      if (doCompile) {
-        GL11.glEndList()
-
-        RenderState.checkError(getClass.getName + ".compileOrDraw: glEndList")
-
-      }
+      currentBuffer.dirty = false
 
       RenderState.checkError(getClass.getName + ".compileOrDraw: leaving")
-
-      true
     }
-    else {
-      GL11.glCallList(list)
 
-      RenderState.checkError(getClass.getName + ".compileOrDraw: glCallList")
-    }
+    renderer.drawBuffer(currentBuffer.data, currentBuffer.viewport._1, currentBuffer.viewport._2)
+
+    RenderState.checkError(getClass.getName + ".compileOrDraw: drawBuffer")
   }
 
   // ----------------------------------------------------------------------- //
