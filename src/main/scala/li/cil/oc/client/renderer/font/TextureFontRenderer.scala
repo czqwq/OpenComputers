@@ -11,6 +11,20 @@ import org.lwjgl.opengl.GL11
  * dynamic one (generating textures on the fly from a font).
  */
 abstract class TextureFontRenderer {
+  /**
+   * A monotonically increasing counter that is incremented whenever the
+   * renderer's internal texture state is reset (e.g. on resource reload).
+   * Consumers can use this to detect stale compiled display lists that
+   * reference the old, now-invalid GL texture IDs.
+   *
+   * The default of 0 is intentional for renderers that use Minecraft-managed
+   * textures (e.g. StaticFontRenderer), where the resource manager handles
+   * texture lifecycle automatically and display lists remain valid across
+   * reloads.  Subclasses that manage their own GL textures must override
+   * this method and increment the value in their reinitialisation routine.
+   */
+  def generation: Int = 0
+
   protected final val basicChars = """☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~⌂ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■"""
 
   def charRenderWidth = charWidth / 2

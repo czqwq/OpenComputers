@@ -28,6 +28,10 @@ class DynamicFontRenderer extends TextureFontRenderer with IResourceManagerReloa
 
   private var activeTexture: CharTexture = _
 
+  private var _generation = 0
+
+  override def generation: Int = _generation
+
   initialize()
 
   Minecraft.getMinecraft.getResourceManager match {
@@ -36,6 +40,7 @@ class DynamicFontRenderer extends TextureFontRenderer with IResourceManagerReloa
   }
 
   def initialize() {
+    _generation += 1
     for (texture <- textures) {
       texture.delete()
     }

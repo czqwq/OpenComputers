@@ -29,12 +29,24 @@ object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEnti
   // To allow access in cache entry init.
   private var currentBuffer: TextBufferRenderData = _
 
+  private var lastRendererGeneration = -1
+
   // ----------------------------------------------------------------------- //
   // Rendering
   // ----------------------------------------------------------------------- //
 
   def render(buffer: TextBufferRenderData) {
     currentBuffer = buffer
+    // When the renderer is reinitialized (e.g. after a resource reload) its
+    // generation counter increments.  Compiled display lists bake
+    // glBindTexture calls with the old (now deleted) GL texture IDs into them,
+    // so we must throw away the entire cache and force recompilation with the
+    // fresh texture IDs.
+    val currentGeneration = renderer.generation
+    if (currentGeneration != lastRendererGeneration) {
+      lastRendererGeneration = currentGeneration
+      cache.invalidateAll()
+    }
     compileOrDraw(cache.get(currentBuffer, this))
   }
 
