@@ -143,7 +143,7 @@ object DynamicFontRenderer {
 
       chars += glyphWidth
 
-      new CharIcon(this, w, h, pad + x * uStep, pad + y * vStep, (x + glyphWidth) * uStep - pad, (y + 1) * vStep - pad)
+      new CharIcon(this, w, h, pad + x * uStep, pad + y * vStep, pad + x * uStep + w.toDouble / size, (y + 1) * vStep - pad)
     }
   }
 
