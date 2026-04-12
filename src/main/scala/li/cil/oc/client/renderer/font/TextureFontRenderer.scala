@@ -2,6 +2,7 @@ package li.cil.oc.client.renderer.font
 
 import li.cil.oc.Settings
 import li.cil.oc.util.{ExtendedUnicodeHelper, PackedColor, RenderState, TextBuffer}
+import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
 
 /**
@@ -11,6 +12,59 @@ import org.lwjgl.opengl.GL11
  * dynamic one (generating textures on the fly from a font).
  */
 abstract class TextureFontRenderer {
+  /**
+   * A monotonically increasing counter that is incremented whenever the
+   * renderer's internal texture state is reset (e.g. on resource reload).
+   * Consumers can use this to detect stale compiled display lists that
+   * reference the old, now-invalid GL texture IDs.
+   *
+   * The default of 0 is intentional for renderers that use Minecraft-managed
+   * textures (e.g. StaticFontRenderer), where the resource manager handles
+   * texture lifecycle automatically and display lists remain valid across
+   * reloads.  Subclasses that manage their own GL textures must override
+   * this method and increment the value in their reinitialisation routine.
+   */
+  def generation: Int = 0
+
+  /**
+   * GL texture ID of a 1×1 opaque-white texture used in place of
+   * glDisable(GL_TEXTURE_2D) during the background-colour rendering pass.
+   *
+   * In Angelica's GL 3.3 core-profile FFP emulation the glDisable call does
+   * not actually suppress texture sampling in the shader, causing the
+   * background quads to sample whatever texture happens to be bound (usually
+   * the terrain/mod atlas).  Binding a plain-white texture instead produces
+   * the same result as "no texture" under GL_MODULATE:
+   *   output = white × vertex_color = vertex_color
+   *
+   * Subclasses that manage their own GL textures should call
+   * initWhiteTexture() from their initialisation routine.  Until that is
+   * done the field stays 0 and the old glDisable/glEnable path is used as a
+   * fallback.
+   */
+  protected var whiteTexture: Int = 0
+
+  /** Create (or re-create) the 1×1 white texture.  Safe to call repeatedly. */
+  protected def initWhiteTexture() {
+    val previousTextureBinding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D)
+    try {
+      if (whiteTexture != 0) {
+        GL11.glDeleteTextures(whiteTexture)
+      }
+      whiteTexture = GL11.glGenTextures()
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, whiteTexture)
+      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST)
+      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
+      val buf = BufferUtils.createByteBuffer(4)
+      buf.put(0xff.toByte).put(0xff.toByte).put(0xff.toByte).put(0xff.toByte)
+      buf.flip()
+      GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 1, 1, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf)
+    }
+    finally {
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTextureBinding)
+    }
+  }
+
   protected final val basicChars = """☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~⌂ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■"""
 
   def charRenderWidth = charWidth / 2
@@ -43,7 +97,17 @@ abstract class TextureFontRenderer {
     GL11.glScalef(0.5f, 0.5f, 1)
 
     GL11.glDepthMask(false)
-    GL11.glDisable(GL11.GL_TEXTURE_2D)
+    if (whiteTexture == 0) {
+      initWhiteTexture()
+    }
+    // Bind a 1x1 white texture instead of disabling GL_TEXTURE_2D.
+    // Under Angelica's GL 3.3 core-profile FFP emulation, glDisable(GL_TEXTURE_2D)
+    // does not suppress texture sampling in the shader, which causes the background
+    // quads to display whatever is currently bound (terrain/mod atlas).
+    // With a white texture and GL_MODULATE: output = white * vertex_color = vertex_color,
+    // giving the same result as the disable path but compatible with Angelica.
+    GL11.glEnable(GL11.GL_TEXTURE_2D)
+    GL11.glBindTexture(GL11.GL_TEXTURE_2D, whiteTexture)
 
     RenderState.checkError(getClass.getName + ".drawBuffer: configure state")
 
@@ -70,6 +134,8 @@ abstract class TextureFontRenderer {
 
     RenderState.checkError(getClass.getName + ".drawBuffer: background")
 
+    // Ensure GL_TEXTURE_2D is enabled for the foreground (font texture) pass.
+    // When we used the white-texture path above it was already enabled.
     GL11.glEnable(GL11.GL_TEXTURE_2D)
 
     if (Settings.get.textLinearFiltering) {

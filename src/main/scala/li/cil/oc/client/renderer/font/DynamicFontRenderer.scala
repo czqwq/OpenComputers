@@ -28,6 +28,10 @@ class DynamicFontRenderer extends TextureFontRenderer with IResourceManagerReloa
 
   private var activeTexture: CharTexture = _
 
+  private var _generation = 0
+
+  override def generation: Int = _generation
+
   initialize()
 
   Minecraft.getMinecraft.getResourceManager match {
@@ -36,11 +40,17 @@ class DynamicFontRenderer extends TextureFontRenderer with IResourceManagerReloa
   }
 
   def initialize() {
+    _generation += 1
     for (texture <- textures) {
       texture.delete()
     }
     textures.clear()
     charMap.clear()
+    // Create (or re-create) the 1x1 white texture used by drawBuffer for the
+    // background color pass.  Must be called here, outside any display-list
+    // recording context, so that the GL texture ID is stable when it is later
+    // baked into compiled display lists.
+    initWhiteTexture()
     textures += new DynamicFontRenderer.CharTexture(this)
     activeTexture = textures.head
     generateChars(basicChars.toCharArray)
@@ -143,7 +153,7 @@ object DynamicFontRenderer {
 
       chars += glyphWidth
 
-      new CharIcon(this, w, h, pad + x * uStep, pad + y * vStep, (x + glyphWidth) * uStep - pad, (y + 1) * vStep - pad)
+      new CharIcon(this, w, h, pad + x * uStep, pad + y * vStep, pad + x * uStep + w.toDouble / size, (y + 1) * vStep - pad)
     }
   }
 
