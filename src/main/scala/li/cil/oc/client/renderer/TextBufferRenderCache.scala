@@ -46,7 +46,7 @@ object TextBufferRenderCache extends Callable[Int] with RemovalListener[TileEnti
     compileOrDraw(cache.get(currentBuffer, this))
   }
 
-  private def compileOrDraw(@annotation.unused list: Int) = {
+  private def compileOrDraw(list: Int) = {
     // OpenGL Core Profile (used by Angelica and similar modern-GL compatibility
     // layers) removed display lists in GL 3.1.  We always call
     // renderer.drawBuffer() directly every frame instead.
